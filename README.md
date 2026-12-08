@@ -15,7 +15,7 @@ La implementación anterior, alineada con toda la arquitectura (Provider Gateway
 
 ## 1. Hipótesis
 
-### ¿Reservar los fondos justo antes de enviar cada pago (JIT), en lugar de reservar todo el lote al aprobarlo, evita que las reservas venzan y que salgan pagos sin débito?
+### ¿Reservar los fondos justo antes de enviar cada pago (JIT), en lugar de reservar todo el lote al aprobarlo, garantiza que la reserva siga vigente al enviar y que cada pago enviado quede debitado de la cuenta de la empresa?
 
 Los proveedores tienen un cupo fijo: A acepta 100 rps y B 25 rps. Por eso, enviar un lote grande tarda más que la vida de una reserva en Accounts, que es de 15 min. En el caso real, la parte de B de dos lotes de 50.000 filas tarda unos 29 min al ritmo de su cupo.
 
