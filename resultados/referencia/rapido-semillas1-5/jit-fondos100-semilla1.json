@@ -1,0 +1,55 @@
+{
+  "mode": "JIT",
+  "profile": "rapido",
+  "seed": 1,
+  "fundsRatio": 1,
+  "orders": 4000,
+  "totalAmount": 4079659000,
+  "initialBalance": 4079659000,
+  "submitted": 4000,
+  "rejectedAtApproval": 0,
+  "rejectedAtSend": 0,
+  "rejectedRetries": 0,
+  "approvalMs": 0,
+  "firstPaymentMs": 64,
+  "durationMs": 70289,
+  "reservationAgeMs": {
+    "p50": 51,
+    "p95": 78,
+    "max": 83
+  },
+  "accounts": {
+    "balance": 0,
+    "held": 0,
+    "available": 0,
+    "debitedTotal": 4079659000,
+    "debits": 4000,
+    "expired": 0,
+    "expiredAmount": 0,
+    "recreated": 0,
+    "confirmExpired": 0,
+    "rejectedNoFunds": 0,
+    "minAvailable": 0,
+    "maxHeld": 11860000
+  },
+  "providers": {
+    "A": {
+      "name": "A",
+      "limit": 100,
+      "payments": 2593,
+      "calls": 2593,
+      "duplicates": 0,
+      "rejected429": 0,
+      "maxRps": 85
+    },
+    "B": {
+      "name": "B",
+      "limit": 25,
+      "payments": 1407,
+      "calls": 1407,
+      "duplicates": 0,
+      "rejected429": 0,
+      "maxRps": 20
+    }
+  }
+}

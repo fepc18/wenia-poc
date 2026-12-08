@@ -1,17 +1,19 @@
 {
   "name": "wenia-poc",
   "private": true,
-  "version": "0.1.0",
-  "description": "PoC de Disbursements: reserva JIT, limitador global y manejo de incertidumbre",
-  "workspaces": [
-    "packages/*",
-    "services/*",
-    "apps/*"
-  ],
+  "version": "1.0.0",
+  "description": "PoC de Disbursements: reservar fondos al aprobar vs. reservar justo a tiempo (JIT)",
+  "type": "module",
   "scripts": {
-    "typecheck": "tsc -p packages/shared && tsc -p services/sims && tsc -p services/gateway && tsc -p services/workers && tsc -p apps/portal",
-    "test": "vitest run",
-    "dev:portal": "npm run dev -w @poc/portal"
+    "poc": "tsx src/run.ts",
+    "poc:completo": "tsx src/run.ts --profile completo",
+    "sim": "tsx src/sims/server.ts",
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "ioredis": "^6.1.1",
+    "tsx": "^4.23.15"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
@@ -20,6 +22,5 @@
   },
   "engines": {
     "node": ">=22"
-  },
-  "type": "module"
+  }
 }

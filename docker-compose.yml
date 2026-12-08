@@ -1,198 +1,47 @@
-# PoC de Disbursements: portal + Provider Gateway + workers + dobles de AWS y de dependencias.
-# Uso: docker compose up -d --build   →   http://localhost:3000
-
-name: wenia-poc
-
-x-node-service: &node-service
-  build:
-    context: .
-    dockerfile: docker/node.Dockerfile
-  image: wenia-poc-node:local
+# PoC: reservar al aprobar vs. reservar justo a tiempo (JIT).
+# `docker compose run --rm --build poc` corre la matriz del perfil rápido y deja los resultados en ./resultados.
+# Para otros argumentos: `docker compose run --rm poc npx tsx src/run.ts --profile completo`.
+x-node: &node
+  build: .
+  image: wenia-poc-jit:local
   restart: unless-stopped
-  init: true
-
-x-app-env: &app-env
-  DATABASE_URL: mysql://poc:${MYSQL_PASSWORD:-poc}@mysql:3306/poc
-  REDIS_URL: redis://redis:6379
-  S3_ENDPOINT: http://s3:9000
-  S3_ACCESS_KEY: ${S3_ACCESS_KEY:-poc-access}
-  S3_SECRET_KEY: ${S3_SECRET_KEY:-poc-secret-local}
-  S3_QUARANTINE_BUCKET: disbursements-quarantine
-  S3_RESULTS_BUCKET: disbursements-results
-  SQS_ENDPOINT: http://sqs:9324
-  SQS_SCAN_QUEUE: quarantine-uploaded
-  SQS_QUEUE: batch-clean
-  AWS_REGION: us-east-2
-  S3_REGION: us-east-1
-  ACCOUNTS_URL: http://accounts:4001
-  PROVIDER_A_URL: http://provider-a:4002
-  PROVIDER_B_URL: http://provider-b:4003
-  GATEWAY_URL: http://provider-gateway:4010
-  SLOT_TTL_MS: ${SLOT_TTL_MS:-5000}
-  GATEWAY_MAX_REPLICAS: ${GATEWAY_MAX_REPLICAS:-2}
-  PROVIDER_TIMEOUT_MS: ${PROVIDER_TIMEOUT_MS:-1500}
 
 services:
-  # ---------- Infraestructura (dobles de AWS) ----------
-  # Aurora MySQL 3 (compatible con MySQL 8.0) en el diseño (S7).
-  mysql:
-    image: mysql:8.0
-    command: ["--innodb-lock-wait-timeout=10", "--max-connections=300"]
-    environment:
-      MYSQL_DATABASE: poc
-      MYSQL_USER: poc
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-poc}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-poc-root}
-    ports:
-      - "${MYSQL_PORT:-3306}:3306"
-    volumes:
-      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
-      - mysqldata:/var/lib/mysql
-    healthcheck:
-      test: ["CMD-SHELL", "mysql -upoc -p$$MYSQL_PASSWORD -e 'SELECT 1 FROM runs LIMIT 1' poc"]
-      interval: 3s
-      timeout: 3s
-      retries: 40
-      start_period: 20s
-
   redis:
     image: redis:8-alpine
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 3s
-      timeout: 3s
-      retries: 20
+      interval: 2s
+      retries: 15
 
-  s3:
-    image: rustfs/rustfs:latest
-    command: ["/data"]
-    environment:
-      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-poc-access}
-      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-poc-secret-local}
-      RUSTFS_ADDRESS: ":9000"
-      RUSTFS_CONSOLE_ADDRESS: ":9001"
-      RUSTFS_CONSOLE_ENABLE: "true"
-    ports:
-      - "${S3_CONSOLE_PORT:-9001}:9001"
-    volumes:
-      - s3data:/data
-
-  sqs:
-    image: softwaremill/elasticmq-native:latest
-    volumes:
-      - ./docker/elasticmq/elasticmq.conf:/opt/elasticmq.conf:ro
-
-  # ---------- Dobles de dependencias ----------
   accounts:
-    <<: *node-service
-    command: ["node", "--import", "tsx", "services/sims/src/server.ts"]
-    environment:
-      ROLE: accounts
-      PORT: "4001"
+    <<: *node
+    command: ["npx", "tsx", "src/sims/server.ts"]
+    environment: { ROLE: accounts, PORT: "4001" }
 
   provider-a:
-    <<: *node-service
-    command: ["node", "--import", "tsx", "services/sims/src/server.ts"]
-    environment:
-      ROLE: provider-a
-      PORT: "4002"
-      PROVIDER_LIMIT_RPS: "100"
-      P_TRANSIENT: ${P_TRANSIENT:-0.02}
-      P_LOST: ${P_LOST:-0.03}
-      LOST_DELAY_MS: ${LOST_DELAY_MS:-4000}
+    <<: *node
+    command: ["npx", "tsx", "src/sims/server.ts"]
+    environment: { ROLE: provider-a, PORT: "4002" }
 
   provider-b:
-    <<: *node-service
-    command: ["node", "--import", "tsx", "services/sims/src/server.ts"]
-    environment:
-      ROLE: provider-b
-      PORT: "4003"
-      PROVIDER_LIMIT_RPS: "25"
-      P_TRANSIENT: ${P_TRANSIENT:-0.02}
-      P_LOST: ${P_LOST:-0.03}
-      LOST_DELAY_MS: ${LOST_DELAY_MS:-4000}
+    <<: *node
+    command: ["npx", "tsx", "src/sims/server.ts"]
+    environment: { ROLE: provider-b, PORT: "4003" }
 
-  # ---------- Provider Gateway (compartido con Transfers) ----------
-  provider-gateway:
-    <<: *node-service
-    command: ["node", "--import", "tsx", "services/gateway/src/server.ts"]
-    environment:
-      <<: *app-env
-      PORT: "4010"
+  poc:
+    <<: *node
+    restart: "no"
     depends_on:
       redis: { condition: service_healthy }
-      provider-a: { condition: service_started }
-      provider-b: { condition: service_started }
-
-  # ---------- Disbursements ----------
-  malware-scanner:
-    <<: *node-service
-    environment:
-      <<: *app-env
-      ROLE: malware-scanner
-      DB_POOL_SIZE: "3"
-    depends_on:
-      mysql: { condition: service_healthy }
-      s3: { condition: service_started }
-      sqs: { condition: service_started }
-
-  ingestor:
-    <<: *node-service
-    environment:
-      <<: *app-env
-      ROLE: ingestor
-      DB_POOL_SIZE: "5"
-    depends_on:
-      mysql: { condition: service_healthy }
-      s3: { condition: service_started }
-      sqs: { condition: service_started }
-
-  dispatcher:
-    <<: *node-service
-    environment:
-      <<: *app-env
-      ROLE: dispatcher
-      DB_POOL_SIZE: "30"
-      DISPATCHER_WORKERS_A: ${DISPATCHER_WORKERS_A:-48}
-      DISPATCHER_WORKERS_B: ${DISPATCHER_WORKERS_B:-16}
-    depends_on:
-      mysql: { condition: service_healthy }
-      redis: { condition: service_healthy }
-      accounts: { condition: service_started }
-      provider-gateway: { condition: service_started }
-
-  transfers-traffic:
-    <<: *node-service
-    environment:
-      <<: *app-env
-      ROLE: transfers-traffic
-      DB_POOL_SIZE: "2"
-    depends_on:
-      mysql: { condition: service_healthy }
-      provider-gateway: { condition: service_started }
-
-  portal:
-    build:
-      context: .
-      dockerfile: docker/portal.Dockerfile
-    image: wenia-poc-portal:local
-    restart: unless-stopped
-    environment:
-      <<: *app-env
-      DB_POOL_SIZE: "10"
-    ports:
-      - "${PORTAL_PORT:-3000}:3000"
-    depends_on:
-      mysql: { condition: service_healthy }
-      redis: { condition: service_healthy }
-      s3: { condition: service_started }
-      sqs: { condition: service_started }
       accounts: { condition: service_started }
       provider-a: { condition: service_started }
       provider-b: { condition: service_started }
-      provider-gateway: { condition: service_started }
-
-volumes:
-  mysqldata:
-  s3data:
+    command: ["npx", "tsx", "src/run.ts"]
+    environment:
+      REDIS_URL: redis://redis:6379
+      ACCOUNTS_URL: http://accounts:4001
+      PROVIDER_A_URL: http://provider-a:4002
+      PROVIDER_B_URL: http://provider-b:4003
+    volumes:
+      - ./resultados:/app/resultados

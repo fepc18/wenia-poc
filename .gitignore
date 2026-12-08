@@ -1,10 +1,6 @@
 node_modules/
-.next/
 *.tsbuildinfo
 .env
-next-env.d.ts
-resultados/*.json
+resultados/*
 !resultados/.gitkeep
-
-# Archivo temporal de la copia desde Claude (se puede borrar)
-.wenia-poc-transfer.tgz
+!resultados/referencia/

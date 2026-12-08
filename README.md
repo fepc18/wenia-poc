@@ -1,113 +1,155 @@
-# wenia-poc · PoC de Disbursements
+# wenia-poc · Reservar al aprobar vs. reservar justo a tiempo
 
-Prueba de concepto ejecutable de la sección 12 (*Prueba de concepto*) del documento de arquitectura de Disbursements, alineada con su versión final (2026-12-07): **¿reservar fondos justo a tiempo (JIT), al ritmo del cupo del proveedor, con carriles de prioridad, rechazo inmediato sin fondos y débito retenido ante respuestas inciertas, cumple los criterios de integridad frente a reservar al aprobar?**
+Esta PoC valida una sola decisión de la arquitectura de Disbursements (riesgo R1, supuestos S1 y S2, sección 12 del documento): **cuándo reservar los fondos de un pago masivo en Accounts**.
 
-Todo corre en contenedores: un portal en Next.js que simula el de la empresa, el **Provider Gateway** (único que habla con los proveedores, con cupos de envío y matriz de cobertura), los workers del motor de ejecución, un escáner antimalware que hace de GuardDuty, y dobles de S3, SQS, Redis, MySQL 8.0 (Aurora MySQL 3 en el diseño), Accounts y los proveedores A y B.
+- **Reservar al aprobar (`APPROVAL`)** es la propuesta del squad. Se reserva todo el lote cuando el aprobador lo aprueba.
+- **Reservar justo a tiempo (`JIT`)** es el diseño propuesto. Se reserva cada orden justo antes de enviarla, con el cupo del proveedor ya obtenido.
 
-## Requisitos
+Solo cambia la estrategia de fondos. Accounts, los proveedores y el limitador se comportan como en una ejecución normal, sin fallas inyectadas.
 
-- Docker Desktop (o Docker Engine con Compose v2) con al menos 4 CPU y 6 GB de memoria asignados.
-- Puertos libres: 3000 (portal), 3306 (MySQL) y 9001 (consola de S3). Se cambian en `.env` (ver `.env.example`).
+> **Resultado:** la hipótesis se confirma. En el mismo escenario y con la misma carga, JIT cumplió los 6 criterios con fondos al 100 % y al 70 % en las 12 corridas JIT: 2 con la semilla 42 de referencia y 10 con las semillas 1 a 5. Reservar al aprobar no cumplió en ninguna de sus 12 corridas. Dejó vencer entre 347 y 853 reservas por corrida (21 % con fondos al 100 %) y ejecutó pagos sin débito en 11 de las 12 corridas.
 
-No hace falta Node ni cuenta de AWS para ejecutarla.
+La implementación anterior, alineada con toda la arquitectura (Provider Gateway, MySQL, cuarentena, outbox, incertidumbre con proveedores, portal), está en la rama `poc-arquitectura-final` (`git checkout poc-arquitectura-final`).
 
-> **Si ya habías corrido la versión anterior (PostgreSQL):** ejecuta `docker compose down -v` una vez antes de levantar esta versión.
+---
 
-## Ejecutar en 4 pasos
+## 1. Hipótesis
+
+Los proveedores tienen un cupo fijo: A acepta 100 rps y B 25 rps. Por eso, enviar un lote grande tarda más que la vida de una reserva en Accounts, que es de 15 min. En el caso real, la parte de B de dos lotes de 50.000 filas tarda unos 29 min al ritmo de su cupo.
+
+> **Si cada orden se reserva justo antes de enviarla, al ritmo del cupo, ninguna reserva vence, ningún pago sale sin débito, el saldo nunca queda negativo y lo que no alcanza se rechaza de inmediato. Si se reserva todo al aprobar, las reservas vencen antes de que la orden se envíe.**
+
+## 2. Escenario reproducible
+
+### Con Docker (recomendado)
 
 ```bash
-# 1. Levantar todo (la primera vez tarda unos minutos en construir las imágenes)
-docker compose up -d --build
-
-# 2. Verificar que todas las dependencias responden ("ok": true)
-curl -s http://localhost:3000/api/health
+docker compose run --rm --build poc
 ```
 
-3. Abre **http://localhost:3000** y crea una corrida (por defecto **E4**, perfil **Demo**, saldo **100 %**).
-4. En la corrida:
-   - Con el usuario **ana** (arriba a la derecha) pulsa **Generar 2 lotes de ejemplo** (quedan a nombre de EMP-1 y EMP-2). Pasan por cuarentena y escaneo, y luego por validación; espera a que queden en `PENDING_APPROVAL`.
-   - Opcional: pulsa **Lote con malware de prueba**. El escaneo lo rechaza (`REJECTED`) sin leerlo.
-   - Cambia el usuario a **luis** y pulsa **Aprobar** en cada lote (ana no puede aprobar lo que preparó).
-   - Observa el panel: rps hacia A y B frente al cupo, órdenes de pago por estado, saldo, cupos del Gateway, eventos de outbox, avance por empresa y los **criterios de la sección 12**. En el perfil Demo la corrida termina sola en 4 a 6 minutos.
-   - Pulsa **Exportar JSON** para guardar el resultado.
+Este comando levanta Redis, el doble de Accounts y los dobles de los proveedores A y B. Después corre la matriz por defecto, que tarda unos 5 min y tiene 4 corridas:
 
-Para detener: `docker compose down`. Para empezar desde cero (borra corridas y archivos): `docker compose down -v`.
-
-## Qué comparar
-
-| Configuración | Fondos | Carriles | Respuesta incierta | Qué debería mostrar |
-|---|---|---|---|---|
-| E1 | Reserva al aprobar | FIFO | Reintento a ciegas | Reservas vencidas |
-| E2 | JIT | FIFO | Reintento a ciegas | Duplicados en B, espera del individual alta |
-| E3 | JIT | Carriles | Consulta sin retener débito | Pagos sin débito |
-| **E4** | **JIT** | **Carriles** | **Consulta con débito retenido** | **0 vencidas, 0 duplicados, 0 sin débito** |
-
-Repite E4 y E3 con **saldo 70 %**: lo que no alcanza debe quedar en `REJECTED_NO_FUNDS`, sin reintento y sin saldo negativo.
-
-### Perfiles de tiempo
-
-| | Demo | Completo (sección 12) |
+| Estrategia | Fondos 100 % | Fondos 70 % |
 |---|---|---|
-| Lotes | 2 × 5.000 filas | 2 × 50.000 filas |
-| TTL de reserva | 60 s | 15 min |
-| Retraso de estado de B | 120 s | 30 min |
-| Pico individual | 80 rps por 60 s | 80 rps por 10 min |
-| Incierto a revisión manual | 5 min | 48 h |
-| Duración | ~5 min | 30 a 60 min |
+| Reservar al aprobar | ✓ | ✓ |
+| JIT | ✓ | ✓ |
 
-Los cupos (A 100 rps, B 25 rps) son reales en ambos perfiles. El perfil demo conserva la condición clave: el retraso de B es mayor que el TTL.
+Al terminar imprime el veredicto y guarda un JSON por corrida y un `resumen.md` en `resultados/<perfil>-<fecha>/`. Para limpiar: `docker compose down`.
 
-## Qué hay adentro
+### Sin Docker
 
-| Contenedor | Qué hace |
-|---|---|
-| `portal` | Next.js 16: interfaz y API (corridas, lotes con `Idempotency-Key`, aprobación maker-checker, métricas, descarga de `errores.csv`) |
-| `malware-scanner` | Doble de GuardDuty: escanea el archivo en el bucket de cuarentena, lo etiqueta y solo deja pasar lo limpio |
-| `ingestor` | Toma el archivo limpio, valida filas y cobertura (`SIN_COBERTURA`), inserta órdenes de pago y escribe `errores.csv` |
-| `provider-gateway` | Puerto único hacia los proveedores: cupos de envío (~5 s), limitador en Redis con carriles, cuota local si Redis cae, matriz de cobertura, capacidades, envío y consulta |
-| `dispatcher` | Reparto justo por empresa → cupo de envío → reserva JIT → `SENDING` → `submit` → confirmar o retener; resuelve `UNCERTAIN` según las capacidades del proveedor y escala a `MANUAL_REVIEW` |
-| `transfers-traffic` | Tráfico individual hacia A por el carril prioritario del Gateway (5 rps, pico 80 rps) |
-| `accounts` | Doble de Accounts: saldo, reservas con TTL, confirmación y liberación |
-| `provider-a`, `provider-b` | Dobles de proveedores: cupo con 429, 2 % de error, 3 % de respuesta perdida; A idempotente, B no y con estado diferido |
-| `mysql`, `redis`, `s3` (RustFS), `sqs` (ElasticMQ) | Dobles de Aurora MySQL 3, ElastiCache, S3 (cuarentena y resultados) y SQS (escaneo e ingesta, con DLQ) |
-
-## Subir tu propio CSV
-
-Columnas: `client_ref,beneficiary_name,beneficiary_account,bank_code,amount`. Monto entero en pesos. Elige la **empresa** antes de subirlo. Bancos con cobertura (matriz `cov-2026-12-07` del Gateway): A = `0001, 0002, 0007, 0013, 0019`; B = `0051, 0052, 0060`. Otro banco deja la fila inválida con `SIN_COBERTURA`. Máximo 50.000 filas y 10 MB, texto UTF-8.
-
-```csv
-client_ref,beneficiary_name,beneficiary_account,bank_code,amount
-NOM-0001,Ana Pérez,123456789,0001,1500000
-NOM-0002,Luis Gómez,987654321,0051,2300000
-```
-
-## Problemas comunes
-
-| Síntoma | Solución |
-|---|---|
-| `/api/health` con algún servicio en `error` | Espera 20 s y repite; si sigue, `docker compose logs <servicio>` |
-| El lote se queda en `UPLOADED` | Está en cuarentena: `docker compose logs malware-scanner ingestor` (la cola o S3 aún no estaban listos; los workers se reinician solo) |
-| Un lote quedó `REJECTED` | El escaneo encontró una amenaza o el archivo no es texto; revisa `docker compose logs malware-scanner` |
-| "Ya hay una corrida activa" | Abre la corrida activa y pulsa **Finalizar corrida** |
-| Puerto 3000 o 3306 ocupado | Copia `.env.example` a `.env` y cambia `PORTAL_PORT` o `MYSQL_PORT` |
-| rps por debajo de lo esperado | Sube CPU y memoria de Docker Desktop; revisa `docker stats` |
-
-## Desarrollo
+Requiere Node 22.
 
 ```bash
 npm install
-npm run typecheck   # tipos de los cinco paquetes
-npm test            # 70 pruebas unitarias: dominio, Provider Gateway y dobles
+npm run poc
 ```
 
-## Documentación (sdlc-toolkit)
+Los dobles corren en el mismo proceso y el limitador queda en memoria. Si defines `REDIS_URL=redis://localhost:6379`, usa el token bucket en Redis.
 
-Los entregables de diseño están en [`docs/sdlc/`](docs/sdlc/00-pipeline.md): brechas frente a la arquitectura final, PRD, specs funcionales, diseño UX/UI, specs técnicas, estrategia de pruebas y spec de despliegue local (v2.0).
+### Opciones
 
-## Limitaciones
+```bash
+npm run poc -- --profile completo           # caso real: 2 × 50.000 filas, TTL 15 min (~30 min por corrida)
+npm run poc -- --seeds 1-5                   # estabilidad: 5 semillas
+npm run poc -- --funds 0.7 --modes JIT       # una sola configuración
+# Con Docker: docker compose run --rm poc npx tsx src/run.ts --profile completo
+```
 
-- Un solo saldo compartido por las empresas de ejemplo y montos iguales en los lotes; reparto round-robin sin pesos.
-- Sin Risk, Kong, confirmaciones finales, webhooks, reportes ni compensaciones.
-- Sin cancelación después del envío ni API de operaciones para `MANUAL_REVIEW`; el outbox se escribe y se cuenta, pero no se publica en EventBridge.
-- Usuario simulado en lugar de autenticación real.
-- Los resultados dependen de la CPU del equipo; el limitador deja 10 % de margen sobre el cupo contractual.
+### Qué pasa en cada corrida
+
+1. Se generan 2 lotes con la semilla de la corrida, así que la misma semilla da las mismas órdenes y montos. El 65 % de las órdenes va hacia bancos de A y el 35 % hacia bancos de B, con montos entre 50.000 y 2.000.000 COP.
+2. La empresa recibe un saldo igual al 100 % o al 70 % del total de los lotes.
+3. Los dos lotes se aprueban a la vez, como en un pico de quincena.
+4. El motor envía con 24 envíos concurrentes hacia A y 8 hacia B. Cada envío pide un token al limitador global: 85 por segundo para A y 20 para B, es decir, 90 % del contrato menos la ráfaga.
+   - **APPROVAL:** reserva todo al aprobar. Antes de cada envío verifica la reserva, y si venció, Accounts la recrea y cuenta el vencimiento.
+   - **JIT:** cada orden sigue el orden token → reserva → envío → confirmación del débito. Si no hay fondos, la orden queda `REJECTED_NO_FUNDS` sin llamar al proveedor y sin reintento.
+
+| Perfil | Lotes × filas | TTL de la reserva | Envío de B al ritmo del cupo |
+|---|---|---|---|
+| `rapido` (por defecto) | 2 × 2.000 | 30 s | ~70 s |
+| `completo` (caso real) | 2 × 50.000 | 15 min | ~29 min |
+
+El perfil rápido escala el volumen y el TTL, pero conserva la condición que hace fallar la reserva al aprobar: enviar el lote tarda más que el TTL. Los cupos de 100 y 25 rps son los reales en ambos perfiles.
+
+## 3. Criterios de éxito
+
+Se evalúan en cada corrida. La hipótesis se confirma si se cumplen dos condiciones:
+- **JIT cumple los 6 criterios** con fondos al 100 % y al 70 %.
+- **Reservar al aprobar deja vencer reservas** en el mismo escenario. Esto demuestra que el escenario sí reproduce el problema.
+
+| # | Criterio | Umbral |
+|---|---|---|
+| 1 | Reservas vencidas antes de debitar | 0 |
+| 2 | Pagos ejecutados sin débito | 0 |
+| 3 | Monto debitado ≤ saldo inicial y saldo disponible nunca negativo | sí |
+| 4 | rps máximo hacia A / B y respuestas 429 | ≤ 100 / ≤ 25 y 0 |
+| 5 | Todas las órdenes resueltas, sin pagos duplicados | todas y 0 |
+| 6 | Sin fondos: `REJECTED_NO_FUNDS` inmediato y sin reintento | 0 reintentos (con fondos al 70 %, más de 0 rechazadas) |
+
+## 4. Resultados observados
+
+Las corridas se hicieron el 2026-12-08 con el perfil `rapido` y la semilla 42, con el limitador en Redis y cada doble como servicio HTTP. Los archivos están en [`resultados/referencia/rapido-semilla42/`](resultados/referencia/rapido-semilla42/resumen.md).
+
+| Criterio | Aprobar · 100 % | **JIT · 100 %** | Aprobar · 70 % | **JIT · 70 %** |
+|---|---|---|---|---|
+| Reservas vencidas | ✗ 852 (876,6 M COP) | ✓ 0 | ✗ 363 (356,7 M COP) | ✓ 0 |
+| Pagos sin débito | ✗ 5 (6,1 M COP) | ✓ 0 | ✓ 0 | ✓ 0 |
+| Debitado ≤ saldo, disponible ≥ 0 | ✓ | ✓ | ✓ | ✓ |
+| rps máx. A / B · 429 | ✓ 85 / 20 · 0 | ✓ 85 / 20 · 0 | ✓ 86 / 20 · 0 | ✓ 85 / 20 · 0 |
+| Resueltas · duplicados | ✓ 4.000 · 0 | ✓ 4.000 · 0 | ✓ 4.000 · 0 | ✓ 4.000 · 0 |
+| Sin fondos | ✓ 0 rechazadas | ✓ 0 rechazadas | ✓ 1.157 al aprobar | ✓ 1.180 al enviar, 0 reintentos |
+| **Cumple** | **no** | **sí** | **no** | **sí** |
+
+| Indicador | Aprobar · 100 % | JIT · 100 % | Aprobar · 70 % | JIT · 70 % |
+|---|---:|---:|---:|---:|
+| Dinero retenido máximo | 100 % del total | 0,3 % | 70 % (todo el saldo) | 0,3 % |
+| Reservas recreadas al enviar | 847 | 0 | 363 | 0 |
+| Primera reserva → débito, p95 / máx. | 59,3 s / 69,4 s | 0,08 s / 0,12 s | 41,1 s / 48,1 s | 0,08 s / 0,11 s |
+| Uso del saldo | 99,85 % debitado | 100 % | 99,998 % | 99,9997 % |
+| Duración | 69,5 s | 69,3 s | 48,2 s | 69,3 s |
+
+**Estabilidad (semillas 1 a 5, 20 corridas):** los resultados se repiten con cada carga ([`resultados/referencia/rapido-semillas1-5/`](resultados/referencia/rapido-semillas1-5/resumen.md)).
+
+| Configuración | Corridas que cumplen | Reservas vencidas (mín. a máx.) | Pagos sin débito | rps máx. A / B · 429 | Retenido máx. | Primera reserva → débito p95 (peor) |
+|---|---:|---:|---:|---:|---:|---:|
+| Aprobar · 100 % | 0 de 5 | 850 a 853 | 5 a 7 | 86 / 20 · 0 | 100 % | 61,5 s |
+| **JIT · 100 %** | **5 de 5** | **0** | **0** | 85 / 20 · 0 | 0,3 % | 0,08 s |
+| Aprobar · 70 % | 0 de 5 | 347 a 413 | 1 a 2 | 85 / 20 · 0 | 70 % | 43,6 s |
+| **JIT · 70 %** | **5 de 5** | **0** | **0** | 86 / 21 · 0 | 0,3 % | 0,08 s |
+
+### Lectura
+
+- **Reservar al aprobar no garantiza los fondos.** El 21 % de las reservas venció antes de que su orden llegara al proveedor. Ese porcentaje equivale a las órdenes que esperan más que el TTL en la cola del cupo, sobre todo las de B. Mientras una reserva está vencida, el dinero queda libre para otros movimientos de la cuenta. En la PoC nadie más lo usa, así que la reserva se recrea sin problema. En producción, la orden fallaría tarde, después de haber sido aprobada con fondos.
+- **También produce pagos sin débito, incluso con fondos al 70 %.** En la corrida de referencia, 5 reservas vencieron entre la verificación y la confirmación, mientras el pago ya iba hacia el proveedor. Accounts rechazó la confirmación y esos 6,1 M COP se pagaron sin descontarse. Con las semillas 1 a 5 pasó en todas las corridas de reservar al aprobar, de 1 a 7 pagos cada una. Es el riesgo más caro del caso, y apareció sin ninguna falla inyectada.
+- **JIT mantiene la reserva viva solo lo que dura un envío,** unos 80 ms en el p95. Por eso no hay vencimientos aunque el lote tarde más que el TTL. Además, bloquea el 0,3 % del dinero en vez del 100 %.
+- **Con fondos al 70 %, ambos rechazan lo que no alcanza y ninguno deja el saldo negativo.** La diferencia está en el momento: reservar al aprobar rechaza al aprobar y bloquea todo el saldo durante el envío. JIT rechaza al enviar, sin reintento y sin llamar al proveedor, y aprovecha el saldo hasta el último peso que alcanza.
+- **El cupo se respetó en todas las corridas,** con un pico de 85 a 86 rps hacia A y de 20 hacia B, y ninguna respuesta 429. El limitador en Redis deja el 10 % de margen previsto.
+
+## 5. Limitaciones
+
+- **Dependencias sanas por diseño.** No hay errores transitorios, respuestas perdidas ni retrasos de estado del proveedor B. Esos escenarios, con la incertidumbre y la retención del débito que los acompañan, están en la rama `poc-arquitectura-final`.
+- **Perfil escalado.** Los resultados de referencia usan el perfil `rapido` (TTL 30 s y 4.000 órdenes). El perfil `completo` reproduce los números reales del caso (TTL 15 min y 100.000 órdenes) y tarda unos 30 min por corrida. No se ha corrido todavía.
+- **Una sola empresa y un solo saldo,** sin otros movimientos de la cuenta mientras se envía el lote. Con otros débitos concurrentes, una reserva recreada al aprobar podría fallar, y eso empeoraría a `APPROVAL`, no a JIT.
+- **Sin carriles de prioridad ni tráfico individual de Transfers.** El cupo completo es para el lote.
+- **Estado en memoria.** El motor no persiste órdenes. Una caída a mitad de la corrida no está modelada.
+- **Un solo motor.** El limitador en Redis permite varias réplicas, pero la PoC corre una.
+- **Tiempos de un equipo local.** La latencia de los proveedores es simulada, de 20 a 80 ms. Con una red real, el margen del 10 % del limitador es lo que protege el cupo.
+- **Dobles, no servicios reales.** Accounts implementa el contrato que supone la arquitectura (S2: reserva idempotente por referencia, con TTL y confirmación solo con reserva vigente). Si el Accounts real no lo cumple, el resultado no aplica.
+
+## 6. Estructura y pruebas
+
+```
+src/domain/   tipos, perfiles, carga con semilla, token bucket, criterios y veredicto (puro)
+src/sims/     dobles de Accounts y de los proveedores (lógica + servidor HTTP)
+src/limiter.ts  token bucket en Redis (Lua) o en memoria
+src/engine.ts   aprobación y envío según la estrategia
+src/run.ts      CLI de la matriz y reportes
+test/         22 pruebas (unitarias e integración del motor con los dobles por HTTP)
+docs/spec.md  spec de la PoC: hipótesis, alcance, escenario, criterios y diseño
+```
+
+```bash
+npm test            # 22 pruebas, ~12 s
+npm run typecheck
+```
