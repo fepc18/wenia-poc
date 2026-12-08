@@ -1,0 +1,10 @@
+{
+  "name": "@poc/workers",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "dependencies": {
+    "@poc/shared": "*",
+    "tsx": "^4.23.15"
+  }
+}
