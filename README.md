@@ -137,6 +137,8 @@ Las corridas se hicieron el 2026-12-08 con el perfil `rapido` y la semilla 42, c
 | Uso del saldo | 99,85 % debitado | 100 % | 99,998 % | 99,9997 % |
 | Duración | 69,5 s | 69,3 s | 48,2 s | 69,3 s |
 
+**Qué son las reservas recreadas.** Son las órdenes que hubo que reservar de nuevo justo antes de enviarlas, porque la reserva hecha al aprobar ya había vencido. Solo ocurre al reservar al aprobar: las órdenes esperan su turno en la cola del cupo, muchas esperan más que el TTL, la reserva vence y el dinero vuelve a quedar libre. Cuando a la orden le toca enviarse, se pide la reserva otra vez y Accounts la crea de nuevo. El número muestra cuántas veces la garantía dada al aprobar dejó de existir antes del envío. En la PoC siempre hay saldo para recrearla porque nadie más usa la cuenta; en producción, la empresa pudo haber gastado ese dinero en ese hueco y la orden fallaría tarde aunque se aprobó con fondos. En JIT siempre es 0. Casi coincide con las reservas vencidas (852 vencidas y 847 recreadas con la semilla 42): las otras 5 vencieron después de recrearse, con el pago ya en camino al proveedor, y son los 5 pagos sin débito.
+
 **Estabilidad (semillas 1 a 5, 20 corridas):** los resultados se repiten con cada carga ([`resultados/referencia/rapido-semillas1-5/`](resultados/referencia/rapido-semillas1-5/resumen.md)).
 
 | Configuración | Corridas que cumplen | Reservas vencidas (mín. a máx.) | Pagos sin débito | rps máx. A / B · 429 | Retenido máx. | Primera reserva → débito p95 (peor) |

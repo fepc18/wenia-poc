@@ -163,6 +163,12 @@
   <section class="card" id="indicators-card" hidden>
     <h2>Indicadores complementarios</h2>
     <div class="scroll"><table id="indicators"></table></div>
+    <details class="small">
+      <summary>¿Qué son las reservas recreadas?</summary>
+      <p>Son las órdenes que hubo que reservar de nuevo justo antes de enviarlas, porque la reserva hecha al aprobar ya había vencido mientras esperaban su turno en la cola del cupo. Solo ocurre al reservar al aprobar; en JIT siempre es 0.</p>
+      <p>Muestra cuántas veces la garantía dada al aprobar dejó de existir antes del envío. En la PoC siempre hay saldo para recrearla porque nadie más usa la cuenta; en producción, la empresa pudo haber gastado ese dinero y la orden fallaría tarde aunque se aprobó con fondos.</p>
+      <p class="muted">Casi coincide con las reservas vencidas: la diferencia son reservas que vencieron después de recrearse, con el pago ya en camino al proveedor, y aparecen como pagos sin débito.</p>
+    </details>
   </section>
 </main>
 
