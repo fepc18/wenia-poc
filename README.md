@@ -91,7 +91,7 @@ El perfil rápido escala el volumen y el TTL, pero conserva la condición que ha
 
 ### Qué es la semilla
 
-La PoC genera los lotes de pago al azar: para cada orden decide si va a un banco de A o de B y qué monto tiene. La **semilla** es el número con el que arranca ese azar. Con la misma semilla siempre salen exactamente las mismas órdenes, en el mismo orden y con los mismos montos. Por defecto es **42**, la misma de la simulación en Python del documento de arquitectura.
+La PoC genera los lotes de pago al azar: para cada orden decide si va a un banco de A o de B y qué monto tiene. La **semilla** es el número con el que arranca ese azar. Con la misma semilla siempre salen exactamente las mismas órdenes, en el mismo orden y con los mismos montos. Por defecto es **42**.
 
 Sirve para tres cosas:
 1. **Comparar de forma justa.** Reservar al aprobar y JIT reciben la misma carga, así que la diferencia en los resultados viene solo de la estrategia de fondos.
