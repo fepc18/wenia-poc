@@ -108,6 +108,13 @@
         <legend>Fondos de la empresa</legend>
         <label class="check"><input type="checkbox" name="funds" value="1" checked> 100 % del total</label>
         <label class="check"><input type="checkbox" name="funds" value="0.7" checked> 70 % del total</label>
+        <details class="small">
+          <summary>¿Qué son los fondos de la empresa?</summary>
+          <p>Es el saldo de la cuenta de la empresa al empezar, como porcentaje del total de los lotes.</p>
+          <p><strong>100 %:</strong> alcanza para todo; prueba que ninguna reserva vence y todo lo enviado se debita.</p>
+          <p><strong>70 %:</strong> no alcanza para todo; prueba que lo que falta queda REJECTED_NO_FUNDS de inmediato y sin reintento, y que el saldo nunca queda negativo.</p>
+          <p class="muted">Reservar al aprobar rechaza al aprobar y bloquea todo el saldo; JIT rechaza al enviar cada orden y aprovecha el saldo hasta donde alcanza.</p>
+        </details>
       </fieldset>
       <fieldset>
         <legend>Estrategias</legend>

@@ -100,6 +100,15 @@ Sirve para tres cosas:
 
 La semilla no fija la latencia de los proveedores (20 a 80 ms al azar). Por eso el número de pagos sin débito puede variar un poco entre corridas con la misma semilla. Las reservas vencidas y el cumplimiento de los criterios se mantienen.
 
+### Qué son los fondos de la empresa
+
+Es el saldo que tiene la empresa en su cuenta al empezar la corrida, expresado como porcentaje del total de los lotes que va a pagar.
+
+- **100 %:** el saldo alcanza para pagar todas las órdenes. Prueba que ninguna reserva vence y que todo lo enviado queda debitado.
+- **70 %:** el saldo alcanza solo para el 70 % del dinero. Es el escenario del caso (sección 12) para probar qué pasa cuando no hay fondos para todo. Lo que no alcanza debe quedar `REJECTED_NO_FUNDS` de inmediato y sin reintento, el monto debitado no puede superar el saldo y el saldo disponible nunca puede quedar negativo.
+
+Las dos estrategias rechazan en momentos distintos. Reservar al aprobar rechaza al aprobar, en el orden del archivo, y deja bloqueado todo el saldo durante el envío. JIT rechaza en el momento de enviar cada orden, sin llamar al proveedor, y aprovecha el saldo hasta el último peso que alcanza.
+
 ## 3. Criterios de éxito
 
 Se evalúan en cada corrida. La hipótesis se confirma si se cumplen dos condiciones:
