@@ -5,5 +5,5 @@ RUN npm ci --omit=dev
 COPY tsconfig.json ./
 COPY src ./src
 ENV NODE_ENV=production
-EXPOSE 3000
+EXPOSE 3001
 CMD ["npx", "tsx", "src/run.ts"]

@@ -7,7 +7,7 @@ import { parseSeeds, prepareEnvironment } from '../setup';
 import { serve } from '../sims/http';
 
 /**
- * Interfaz web de la PoC: http://localhost:3000
+ * Interfaz web de la PoC: http://localhost:3001
  * Lanza la matriz estrategia × fondos × semilla, muestra el avance en vivo y el resultado.
  * Una ejecución a la vez (las corridas comparten el cupo de los proveedores).
  */
@@ -105,7 +105,7 @@ async function execute(s: Session): Promise<void> {
   }
 }
 
-const port = Number.parseInt(process.env.PORT ?? '3000', 10);
+const port = Number.parseInt(process.env.PORT ?? '3001', 10);
 await serve(port, (method, path, body) => {
   if (method === 'GET' && (path === '/' || path === '/index.html')) return { status: 200, body: html, contentType: 'text/html; charset=utf-8' };
   if (method === 'GET' && path === '/api/config') {

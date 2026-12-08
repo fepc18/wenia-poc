@@ -31,7 +31,7 @@ docker compose up --build ui        # con Docker: Redis, Accounts, proveedores A
 npm install && npm run ui
 ```
 
-Abre **http://localhost:3000**. Elige el perfil, los niveles de fondos, las estrategias y las semillas, y pulsa **Ejecutar**. La página muestra:
+Abre **http://localhost:3001**. Elige el perfil, los niveles de fondos, las estrategias y las semillas, y pulsa **Ejecutar**. La página muestra:
 - El avance de cada corrida en vivo.
 - Dos gráficas por nivel de fondos, con ambas estrategias en cada una: el dinero retenido en reservas y las reservas vencidas acumuladas.
 - La tabla de criterios con ✓ o ✗, los indicadores complementarios y el veredicto de la hipótesis.
