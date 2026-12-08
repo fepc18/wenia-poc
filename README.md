@@ -89,6 +89,17 @@ npm run poc -- --funds 0.7 --modes JIT       # una sola configuración
 
 El perfil rápido escala el volumen y el TTL, pero conserva la condición que hace fallar la reserva al aprobar: enviar el lote tarda más que el TTL. Los cupos de 100 y 25 rps son los reales en ambos perfiles.
 
+### Qué es la semilla
+
+La PoC genera los lotes de pago al azar: para cada orden decide si va a un banco de A o de B y qué monto tiene. La **semilla** es el número con el que arranca ese azar. Con la misma semilla siempre salen exactamente las mismas órdenes, en el mismo orden y con los mismos montos. Por defecto es **42**, la misma de la simulación en Python del documento de arquitectura.
+
+Sirve para tres cosas:
+1. **Comparar de forma justa.** Reservar al aprobar y JIT reciben la misma carga, así que la diferencia en los resultados viene solo de la estrategia de fondos.
+2. **Reproducir.** Con la semilla 42 se obtiene la misma carga de los resultados de referencia, y cualquiera puede repetir el experimento.
+3. **Descartar la suerte.** Con varias semillas (`1-5`) se prueban cargas distintas. Si JIT gana en todas, el resultado no depende de una carga en particular.
+
+La semilla no fija la latencia de los proveedores (20 a 80 ms al azar). Por eso el número de pagos sin débito puede variar un poco entre corridas con la misma semilla. Las reservas vencidas y el cumplimiento de los criterios se mantienen.
+
 ## 3. Criterios de éxito
 
 Se evalúan en cada corrida. La hipótesis se confirma si se cumplen dos condiciones:

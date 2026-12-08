@@ -85,6 +85,9 @@
   th { color: var(--text-secondary); font-weight: 600; }
   td.num { font-variant-numeric: tabular-nums; text-align: right; }
   .scroll { overflow-x: auto; }
+  details { margin-top: 6px; }
+  details summary { cursor: pointer; color: var(--accent); }
+  details p { margin: 6px 0 0; }
   @media (max-width: 820px) { form { grid-template-columns: 1fr 1fr; } .charts { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -115,6 +118,12 @@
         <label class="title" for="seeds">Semillas</label>
         <input type="text" id="seeds" name="seeds" value="42" aria-describedby="seeds-help">
         <p class="muted small" id="seeds-help">Ej.: 42, 1-5 o 1,7</p>
+        <details class="small">
+          <summary>¿Qué es la semilla?</summary>
+          <p>Es el número con el que arranca el azar que genera los lotes: qué órdenes van a A o a B y sus montos. Con la misma semilla siempre salen exactamente las mismas órdenes. Por defecto es 42, la de los resultados de referencia.</p>
+          <p>Sirve para <strong>comparar de forma justa</strong> (las dos estrategias reciben la misma carga), <strong>reproducir</strong> un resultado y <strong>descartar la suerte</strong> (con 1-5 se prueban cinco cargas distintas).</p>
+          <p class="muted">No fija la latencia de los proveedores, así que los pagos sin débito pueden variar un poco con la misma semilla; las reservas vencidas y los criterios se mantienen.</p>
+        </details>
       </div>
       <div class="actions">
         <button type="submit" class="primary" id="run">Ejecutar</button>
