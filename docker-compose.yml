@@ -1,6 +1,7 @@
 # PoC: reservar al aprobar vs. reservar justo a tiempo (JIT).
 # `docker compose run --rm --build poc` corre la matriz del perfil rápido y deja los resultados en ./resultados.
 # Para otros argumentos: `docker compose run --rm poc npx tsx src/run.ts --profile completo`.
+# Interfaz web: `docker compose up --build ui` y abrir http://localhost:3000.
 x-node: &node
   build: .
   image: wenia-poc-jit:local
@@ -39,6 +40,25 @@ services:
       provider-b: { condition: service_started }
     command: ["npx", "tsx", "src/run.ts"]
     environment:
+      REDIS_URL: redis://redis:6379
+      ACCOUNTS_URL: http://accounts:4001
+      PROVIDER_A_URL: http://provider-a:4002
+      PROVIDER_B_URL: http://provider-b:4003
+    volumes:
+      - ./resultados:/app/resultados
+
+  ui:
+    <<: *node
+    depends_on:
+      redis: { condition: service_healthy }
+      accounts: { condition: service_started }
+      provider-a: { condition: service_started }
+      provider-b: { condition: service_started }
+    command: ["npx", "tsx", "src/web/server.ts"]
+    ports:
+      - "${UI_PORT:-3000}:3000"
+    environment:
+      PORT: "3000"
       REDIS_URL: redis://redis:6379
       ACCOUNTS_URL: http://accounts:4001
       PROVIDER_A_URL: http://provider-a:4002

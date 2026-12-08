@@ -81,7 +81,8 @@ src/
 ├── clients.ts    # clientes HTTP de los dobles
 ├── engine.ts     # aprobación y envío según la estrategia
 ├── report.ts     # resumen en consola y en Markdown
-└── run.ts        # CLI: matriz estrategia × fondos × semilla
+├── run.ts        # CLI: matriz estrategia × fondos × semilla
+└── web/          # interfaz: lanzar la matriz, avance en vivo, gráficas, criterios y veredicto
 ```
 
 - Los dobles corren como procesos HTTP propios con `docker compose`. Sin Docker, `run.ts` los arranca en el mismo proceso.

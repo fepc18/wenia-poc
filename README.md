@@ -23,7 +23,22 @@ Los proveedores tienen un cupo fijo: A acepta 100 rps y B 25 rps. Por eso, envia
 
 ## 2. Escenario reproducible
 
-### Con Docker (recomendado)
+### Con interfaz web (recomendado)
+
+```bash
+docker compose up --build ui        # con Docker: Redis, Accounts, proveedores A y B y la interfaz
+# o, sin Docker (Node 22):
+npm install && npm run ui
+```
+
+Abre **http://localhost:3000**. Elige el perfil, los niveles de fondos, las estrategias y las semillas, y pulsa **Ejecutar**. La página muestra:
+- El avance de cada corrida en vivo.
+- Dos gráficas por nivel de fondos, con ambas estrategias en cada una: el dinero retenido en reservas y las reservas vencidas acumuladas.
+- La tabla de criterios con ✓ o ✗, los indicadores complementarios y el veredicto de la hipótesis.
+
+Los resultados también se guardan en `resultados/<perfil>-<fecha>/`. El perfil **Prueba** termina en segundos y sirve para ver la interfaz funcionando. El perfil **Rápido** es el de los resultados de referencia.
+
+### Por línea de comandos con Docker
 
 ```bash
 docker compose run --rm --build poc
@@ -38,7 +53,7 @@ Este comando levanta Redis, el doble de Accounts y los dobles de los proveedores
 
 Al terminar imprime el veredicto y guarda un JSON por corrida y un `resumen.md` en `resultados/<perfil>-<fecha>/`. Para limpiar: `docker compose down`.
 
-### Sin Docker
+### Por línea de comandos sin Docker
 
 Requiere Node 22.
 
@@ -147,6 +162,7 @@ src/sims/     dobles de Accounts y de los proveedores (lógica + servidor HTTP)
 src/limiter.ts  token bucket en Redis (Lua) o en memoria
 src/engine.ts   aprobación y envío según la estrategia
 src/run.ts      CLI de la matriz y reportes
+src/web/        interfaz web (servidor + una página HTML sin dependencias)
 test/         22 pruebas (unitarias e integración del motor con los dobles por HTTP)
 docs/spec.md  spec de la PoC: hipótesis, alcance, escenario, criterios y diseño
 ```

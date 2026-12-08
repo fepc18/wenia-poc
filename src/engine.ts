@@ -11,6 +11,7 @@ import {
   type Profile,
   type ProviderId,
   type RunResult,
+  type Sample,
 } from './domain';
 import type { Limiter } from './limiter';
 
@@ -23,6 +24,8 @@ export interface RunOptions {
   endpoints: Endpoints;
   limiter: Limiter;
   onProgress?: (msg: string) => void;
+  /** Se llama con cada muestra (una por segundo). */
+  onSample?: (s: Sample, total: number) => void;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -111,6 +114,30 @@ export async function runScenario(o: RunOptions): Promise<RunResult> {
     for (let ord = queues[p].shift(); ord; ord = queues[p].shift()) await sendOne(ord);
   }
 
+  const timeline: Sample[] = [];
+  let sampling = false;
+  const takeSample = async () => {
+    if (sampling) return;
+    sampling = true;
+    try {
+      const m = await accounts.metrics();
+      const s: Sample = {
+        tMs: Date.now() - t0,
+        resolved: submitted + rejectedAtApproval + rejectedAtSend,
+        held: m.held,
+        expired: m.expired,
+        confirmExpired: m.confirmExpired,
+      };
+      timeline.push(s);
+      o.onSample?.(s, orders.length);
+    } catch {
+      /* una muestra perdida no afecta la corrida */
+    } finally {
+      sampling = false;
+    }
+  };
+  await takeSample();
+  const sampler = setInterval(takeSample, 1_000);
   const progress = setInterval(() => {
     const done = submitted + rejectedAtApproval + rejectedAtSend;
     o.onProgress?.(`${o.mode} fondos ${Math.round(o.fundsRatio * 100)} %: ${done}/${orders.length} resueltas (${Math.round((Date.now() - t0) / 1000)} s)`);
@@ -119,8 +146,11 @@ export async function runScenario(o: RunOptions): Promise<RunResult> {
     await Promise.all(PROVIDERS.flatMap((p) => Array.from({ length: WORKERS[p] }, () => worker(p))));
   } finally {
     clearInterval(progress);
+    clearInterval(sampler);
   }
   const durationMs = Date.now() - t0;
+  while (sampling) await sleep(10);
+  await takeSample();
 
   const [acc, pA, pB] = await Promise.all([accounts.metrics(), providers.A.metrics(), providers.B.metrics()]);
   return {
@@ -141,5 +171,6 @@ export async function runScenario(o: RunOptions): Promise<RunResult> {
     reservationAgeMs: { p50: percentile(ages, 50), p95: percentile(ages, 95), max: percentile(ages, 100) },
     accounts: acc,
     providers: { A: { ...pA, limit: CONTRACT_RPS.A }, B: { ...pB, limit: CONTRACT_RPS.B } },
+    timeline,
   };
 }

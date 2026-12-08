@@ -1,6 +1,12 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 
-export type Handler = (method: string, path: string, body: unknown) => Promise<{ status: number; body?: unknown }> | { status: number; body?: unknown };
+export interface HttpResult {
+  status: number;
+  body?: unknown;
+  /** Si se indica, el cuerpo se envía tal cual (texto); si no, como JSON. */
+  contentType?: string;
+}
+export type Handler = (method: string, path: string, body: unknown) => Promise<HttpResult> | HttpResult;
 
 async function readJson(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
@@ -15,6 +21,11 @@ export function serve(port: number, handler: Handler): Promise<Server> {
     try {
       const url = new URL(req.url ?? '/', 'http://local');
       const out = await handler(req.method ?? 'GET', url.pathname, await readJson(req));
+      if (out.contentType) {
+        res.writeHead(out.status, { 'content-type': out.contentType });
+        res.end(String(out.body ?? ''));
+        return;
+      }
       res.writeHead(out.status, { 'content-type': 'application/json' });
       res.end(out.body === undefined ? '' : JSON.stringify(out.body));
     } catch (e) {

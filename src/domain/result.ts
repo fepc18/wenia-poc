@@ -28,6 +28,15 @@ export interface ProviderMetrics {
   maxRps: number;
 }
 
+/** Muestra tomada cada segundo durante la corrida (para la gráfica de la interfaz). */
+export interface Sample {
+  tMs: number;
+  resolved: number;
+  held: number;
+  expired: number;
+  confirmExpired: number;
+}
+
 export interface RunResult {
   mode: FundsMode;
   profile: string;
@@ -48,4 +57,6 @@ export interface RunResult {
   reservationAgeMs: { p50: number; p95: number; max: number };
   accounts: AccountsMetrics;
   providers: Record<ProviderId, ProviderMetrics>;
+  /** Evolución de la corrida, una muestra por segundo. */
+  timeline: Sample[];
 }

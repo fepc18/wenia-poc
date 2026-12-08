@@ -5,6 +5,7 @@
   "description": "PoC de Disbursements: reservar fondos al aprobar vs. reservar justo a tiempo (JIT)",
   "type": "module",
   "scripts": {
+    "ui": "tsx src/web/server.ts",
     "poc": "tsx src/run.ts",
     "poc:completo": "tsx src/run.ts --profile completo",
     "sim": "tsx src/sims/server.ts",

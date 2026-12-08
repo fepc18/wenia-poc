@@ -1,14 +1,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import type { Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { waitHealthy, type Endpoints } from './clients';
-import { CONTRACT_RPS, FUNDS_MODES, PROFILES, type FundsMode, type RunResult } from './domain';
+import { FUNDS_MODES, PROFILES, type FundsMode, type RunResult } from './domain';
 import { runScenario } from './engine';
-import { MemoryLimiter, RedisLimiter, type Limiter } from './limiter';
 import { consoleSummary, markdownSummary } from './report';
-import { startAccounts, startProvider } from './sims/services';
+import { parseSeeds, prepareEnvironment } from './setup';
 
 /**
  * npm run poc [-- --profile rapido|completo --seeds 42 --funds 1,0.7 --modes APPROVAL,JIT --out resultados]
@@ -30,29 +26,14 @@ const { values } = parseArgs({
 
 const profile = PROFILES[values.profile];
 if (!profile) throw new Error(`perfil desconocido: ${values.profile} (usa rapido o completo)`);
-const seeds = values.seeds.includes('-')
-  ? (([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i))(values.seeds.split('-').map(Number) as [number, number])
-  : values.seeds.split(',').map(Number);
+const seeds = parseSeeds(values.seeds);
 const funds = values.funds.split(',').map(Number);
 const modes = values.modes.split(',') as FundsMode[];
 for (const m of modes) if (!FUNDS_MODES.includes(m)) throw new Error(`modo desconocido: ${m}`);
 for (const f of funds) if (!(f > 0 && f <= 1)) throw new Error(`fondos debe estar entre 0 y 1: ${f}`);
-for (const s of seeds) if (!Number.isInteger(s)) throw new Error(`semilla inválida: ${s}`);
 
-const local: Server[] = [];
-let endpoints: Endpoints;
-if (process.env.ACCOUNTS_URL && process.env.PROVIDER_A_URL && process.env.PROVIDER_B_URL) {
-  endpoints = { accounts: process.env.ACCOUNTS_URL, providers: { A: process.env.PROVIDER_A_URL, B: process.env.PROVIDER_B_URL } };
-} else {
-  const url = (s: Server) => `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
-  const [acc, a, b] = await Promise.all([startAccounts(0), startProvider('A', CONTRACT_RPS.A, 0), startProvider('B', CONTRACT_RPS.B, 0)]);
-  local.push(acc, a, b);
-  endpoints = { accounts: url(acc), providers: { A: url(a), B: url(b) } };
-}
-await waitHealthy([endpoints.accounts, endpoints.providers.A, endpoints.providers.B]);
-
-const limiter: Limiter = process.env.REDIS_URL ? new RedisLimiter(process.env.REDIS_URL) : new MemoryLimiter();
-const limiterName = process.env.REDIS_URL ? 'token bucket en Redis (Lua)' : 'token bucket en memoria';
+const env = await prepareEnvironment();
+const { endpoints, limiter, limiterName } = env;
 const startedAt = new Date().toISOString();
 const dir = join(values.out, `${profile.name}-${startedAt.slice(0, 19).replaceAll(':', '-')}`);
 mkdirSync(dir, { recursive: true });
@@ -74,6 +55,5 @@ writeFileSync(join(dir, 'resumen.md'), markdownSummary(results, { profile: profi
 console.log('\n' + consoleSummary(results));
 console.log(`\nResultados en ${dir}/`);
 
-await limiter.close();
-await Promise.all(local.map((s) => new Promise((r) => s.close(r))));
+await env.close();
 process.exit(0);

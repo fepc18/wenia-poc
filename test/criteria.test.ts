@@ -11,6 +11,7 @@ function result(over: Partial<RunResult> = {}, acc: Partial<RunResult['accounts'
       A: { name: 'A', limit: 100, calls: 6, payments: 6, duplicates: 0, rejected429: 0, maxRps: 6 },
       B: { name: 'B', limit: 25, calls: 4, payments: 4, duplicates: 0, rejected429: 0, maxRps: 4 },
     },
+    timeline: [],
     ...over,
   };
 }
