@@ -5,6 +5,8 @@
 
 ## 1. Hipótesis
 
+### ¿Reservar los fondos justo antes de enviar cada pago (JIT), en lugar de reservar todo el lote al aprobarlo, evita que las reservas venzan y que salgan pagos sin débito?
+
 Con el cupo fijo de los proveedores (A 100 rps, B 25 rps), enviar un lote grande tarda más que la vida de una reserva en Accounts (15 min). Por eso:
 
 > **Reservar cada orden justo antes de enviarla (JIT), con el cupo del proveedor ya obtenido, cumple los criterios de integridad de fondos. Reservar todo el lote al aprobar no los cumple, porque las reservas vencen antes de que la orden llegue a enviarse.**
